@@ -3,7 +3,8 @@ use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
-use tidyrust::app::{Action, App};
+use tidyrust::app::{Action, App, Screen};
+use tidyrust::clean::{Mode, Report};
 use tidyrust::find::Project;
 use tidyrust::measure::Usage;
 use tidyrust::ui;
@@ -161,6 +162,140 @@ fn list_shows_sizes_ages_and_total() {
 #[test]
 fn tiny_windows_do_not_crash() {
     for (w, h) in [(1, 1), (10, 3), (30, 6)] {
-        screen(&mut app(), w, h);
+        for keys in ["", "c", "cy"] {
+            let mut app = app();
+            press(&mut app, keys);
+            screen(&mut app, w, h);
+            app.on_event(Event::CleanDone);
+            screen(&mut app, w, h);
+        }
     }
+}
+
+#[test]
+fn only_y_on_the_confirmation_starts_cleaning() {
+    for keys in ["c", "cc", "c⏎", "c ", "cn", "c⎋", "y", "⏎", "c2q", "cnyy"] {
+        let action = press(&mut app(), keys);
+        assert!(matches!(action, Action::None), "{keys} did {action:?}");
+    }
+    let expected = vec![(1, vec![PathBuf::from("big").join("target")])];
+    assert_eq!(
+        press(&mut app(), "cy"),
+        Action::Clean(expected, Mode::Everything)
+    );
+}
+
+#[test]
+fn a_selection_is_cleaned_instead_of_the_highlighted_row() {
+    let Action::Clean(jobs, _) = press(&mut app(), "↓ ↓ ↑↑cy") else {
+        panic!()
+    };
+    assert_eq!(jobs.iter().map(|(i, _)| *i).collect::<Vec<_>>(), [2, 0]);
+}
+
+#[test]
+fn projects_with_nothing_to_clean_cannot_be_confirmed() {
+    let mut app = app();
+    press(&mut app, "↓↓↓c");
+    assert!(matches!(app.screen, Screen::List));
+}
+
+#[test]
+fn confirmation_follows_the_mode() {
+    let mut app = app();
+    let mut both = usage(5, 2);
+    both.incremental = 3 * GB;
+    both.products = vec![PathBuf::from("root").join("setup.exe")];
+    app.on_event(Event::Measured(1, both));
+    press(&mut app, "ac");
+    let text = screen(&mut app, 100, 20);
+    for part in [
+        "Clean 3 projects?",
+        "▸ 1  Everything",
+        "29.0 GB",
+        "setup.exe",
+        "20.0 GB  tree",
+    ] {
+        assert!(text.contains(part), "missing {part} in\n{text}");
+    }
+    press(&mut app, "2");
+    let text = screen(&mut app, 100, 20);
+    assert!(
+        text.contains("▸ 2") && text.contains("3.0 GB  big"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("setup.exe"),
+        "apps stay in this mode\n{text}"
+    );
+
+    // Projects without an incremental cache are left out.
+    let Action::Clean(jobs, Mode::Incremental) = press(&mut app, "y") else {
+        panic!()
+    };
+    assert_eq!(jobs.len(), 1);
+}
+
+#[test]
+fn incremental_only_with_no_cache_does_nothing() {
+    let mut app = app();
+    assert!(matches!(press(&mut app, "c⇥y"), Action::None));
+    assert!(screen(&mut app, 80, 20).contains("nothing to clean this way"));
+}
+
+#[test]
+fn results_are_shown_and_the_list_is_updated() {
+    let mut app = app();
+    press(&mut app, " cy");
+    assert!(
+        matches!(press(&mut app, "qy⎋"), Action::None),
+        "keys do nothing while cleaning"
+    );
+    app.on_event(Event::Cleaning(1));
+    assert!(screen(&mut app, 80, 10).contains("Cleaning big"));
+    let report = Report {
+        freed: 4 * GB,
+        failed: vec![(
+            PathBuf::from("big/target/debug/app.exe"),
+            "Access is denied".into(),
+        )],
+    };
+    app.on_event(Event::Cleaned(1, report, usage(1, 0)));
+    app.on_event(Event::CleanDone);
+    let text = screen(&mut app, 80, 12);
+    for part in [
+        "Freed 4.0 GB",
+        "1 item could not",
+        "app.exe",
+        "Access is denied",
+    ] {
+        assert!(text.contains(part), "missing {part} in\n{text}");
+    }
+    press(&mut app, "⏎");
+    assert!(matches!(app.screen, Screen::List));
+    assert!(selected(&app).is_empty());
+    assert_eq!(app.total(), 22 * GB);
+}
+
+#[test]
+fn long_confirmations_scroll_to_the_end_and_no_further() {
+    let mut app = app();
+    press(&mut app, "ac");
+    press(&mut app, &"↓".repeat(50));
+    assert!(screen(&mut app, 80, 8).contains("small"));
+    press(&mut app, "↑↑↑↑↑↑");
+    assert!(screen(&mut app, 80, 8).contains("big"));
+}
+
+#[test]
+fn details_show_where_the_space_went() {
+    let mut app = app();
+    let mut usage = usage(5, 2);
+    usage.incremental = 3 * GB;
+    app.on_event(Event::Measured(1, usage));
+    let text = screen(&mut app, 100, 14);
+    assert!(
+        text.contains("debug 5.0 GB  ·  incremental cache 3.0 GB"),
+        "{text}"
+    );
 }

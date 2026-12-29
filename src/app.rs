@@ -1,11 +1,14 @@
 //! What the app knows and how it reacts. No drawing and no disk access here.
+use crate::clean::{Mode, Report};
 use crate::find::Project;
 use crate::measure::Usage;
-use crate::worker::Event;
+use crate::worker::{Event, Job};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::widgets::TableState;
 use std::cmp::Reverse;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use std::time::SystemTime;
 
 pub struct Row {
@@ -19,6 +22,14 @@ impl Row {
     pub fn bytes(&self) -> u64 {
         self.usage.as_ref().map_or(0, Usage::total)
     }
+
+    /// What cleaning in this mode would free.
+    pub fn cleanable(&self, mode: Mode) -> u64 {
+        match mode {
+            Mode::Everything => self.bytes(),
+            Mode::Incremental => self.usage.as_ref().map_or(0, |u| u.incremental),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,12 +39,32 @@ pub enum Sort {
     Name,
 }
 
+pub enum Screen {
+    List,
+    /// Nothing is deleted until this screen is answered with `y`.
+    Confirm {
+        mode: Mode,
+        scroll: u16,
+    },
+    Cleaning {
+        /// The project being cleaned.
+        row: Option<usize>,
+        expected: u64,
+        report: Report,
+    },
+    Done {
+        report: Report,
+        scroll: u16,
+    },
+}
+
 /// What the main loop should do after a key press.
 #[derive(Debug, PartialEq)]
 pub enum Action {
     None,
     Quit,
     Rescan,
+    Clean(Vec<Job>, Mode),
 }
 
 pub struct App {
@@ -44,6 +75,9 @@ pub struct App {
     pub table: TableState,
     pub sort: Sort,
     pub scanning: bool,
+    pub screen: Screen,
+    /// Bytes freed so far by the cleaning that is running.
+    pub progress: Arc<AtomicU64>,
     /// Until the cursor is moved it stays at the top; after that it follows its project.
     moved: bool,
 }
@@ -57,6 +91,8 @@ impl App {
             table: TableState::default(),
             sort: Sort::Largest,
             scanning: true,
+            screen: Screen::List,
+            progress: Arc::default(),
             moved: false,
         }
     }
@@ -67,6 +103,31 @@ impl App {
             .selected()
             .and_then(|at| self.order.get(at))
             .copied()
+    }
+
+    /// The rows to clean, as shown: the selected ones, or else the highlighted one.
+    pub fn chosen(&self) -> Vec<usize> {
+        let selected: Vec<usize> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|&i| self.rows[i].selected)
+            .collect();
+        if selected.is_empty() {
+            self.current()
+                .filter(|&i| self.rows[i].bytes() > 0)
+                .into_iter()
+                .collect()
+        } else {
+            selected
+        }
+    }
+
+    pub fn chosen_bytes(&self, mode: Mode) -> u64 {
+        self.chosen()
+            .iter()
+            .map(|&i| self.rows[i].cleanable(mode))
+            .sum()
     }
 
     pub fn total(&self) -> u64 {
@@ -89,6 +150,26 @@ impl App {
             }
             Event::Measured(i, usage) => self.rows[i].usage = Some(usage),
             Event::ScanDone => self.scanning = false,
+            Event::Cleaning(i) => {
+                if let Screen::Cleaning { row, .. } = &mut self.screen {
+                    *row = Some(i);
+                }
+            }
+            Event::Cleaned(i, done, usage) => {
+                if let Screen::Cleaning { report, .. } = &mut self.screen {
+                    report.add(done);
+                }
+                self.rows[i].usage = Some(usage);
+                self.rows[i].selected = false;
+            }
+            Event::CleanDone => {
+                if let Screen::Cleaning { report, .. } = &mut self.screen {
+                    self.screen = Screen::Done {
+                        report: std::mem::take(report),
+                        scroll: 0,
+                    };
+                }
+            }
         }
         self.arrange();
     }
@@ -101,8 +182,72 @@ impl App {
                 Action::None
             };
         }
-        match key.code {
+        match &mut self.screen {
+            Screen::List => self.on_list_key(key.code),
+            Screen::Confirm { mode, scroll } => {
+                match key.code {
+                    KeyCode::Char('y') => return self.start_cleaning(),
+                    KeyCode::Char('1') => *mode = Mode::Everything,
+                    KeyCode::Char('2') => *mode = Mode::Incremental,
+                    KeyCode::Tab => {
+                        *mode = match mode {
+                            Mode::Everything => Mode::Incremental,
+                            Mode::Incremental => Mode::Everything,
+                        }
+                    }
+                    KeyCode::Down => *scroll = scroll.saturating_add(1),
+                    KeyCode::Up => *scroll = scroll.saturating_sub(1),
+                    KeyCode::Esc | KeyCode::Char('n' | 'q') => self.screen = Screen::List,
+                    _ => {}
+                }
+                Action::None
+            }
+            Screen::Cleaning { .. } => Action::None,
+            Screen::Done { scroll, .. } => {
+                match key.code {
+                    KeyCode::Down => *scroll = scroll.saturating_add(1),
+                    KeyCode::Up => *scroll = scroll.saturating_sub(1),
+                    KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => {
+                        self.screen = Screen::List;
+                    }
+                    _ => {}
+                }
+                Action::None
+            }
+        }
+    }
+
+    fn start_cleaning(&mut self) -> Action {
+        let Screen::Confirm { mode, .. } = self.screen else {
+            return Action::None;
+        };
+        let jobs: Vec<Job> = self
+            .chosen()
+            .into_iter()
+            .filter(|&i| self.rows[i].cleanable(mode) > 0)
+            .map(|i| (i, self.rows[i].project.targets.clone()))
+            .collect();
+        if jobs.is_empty() {
+            return Action::None;
+        }
+        self.progress = Arc::default();
+        self.screen = Screen::Cleaning {
+            row: None,
+            expected: self.chosen_bytes(mode),
+            report: Report::default(),
+        };
+        Action::Clean(jobs, mode)
+    }
+
+    fn on_list_key(&mut self, code: KeyCode) -> Action {
+        match code {
             KeyCode::Char('q') | KeyCode::Esc => return Action::Quit,
+            KeyCode::Char('c') if !self.chosen().is_empty() => {
+                self.screen = Screen::Confirm {
+                    mode: Mode::Everything,
+                    scroll: 0,
+                };
+            }
             KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
             KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
             KeyCode::PageDown => self.move_by(10),

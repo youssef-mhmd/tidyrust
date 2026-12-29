@@ -1,5 +1,7 @@
 //! Draws the app.
-use crate::app::{App, Row, Sort};
+mod cleaning;
+
+use crate::app::{App, Row, Screen, Sort};
 use crate::format;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -12,6 +14,25 @@ const ACCENT: Color = Color::Rgb(222, 110, 60);
 const BAR_WIDTH: u64 = 12;
 
 pub fn draw(frame: &mut Frame, app: &mut App) {
+    match app.screen {
+        Screen::List => draw_browser(frame, app),
+        Screen::Confirm { mode, scroll } => {
+            let scroll = cleaning::draw_confirm(frame, app, mode, scroll);
+            app.screen = Screen::Confirm { mode, scroll };
+        }
+        Screen::Cleaning { row, expected, .. } => {
+            cleaning::draw_progress(frame, app, row, expected);
+        }
+        Screen::Done {
+            ref report,
+            ref mut scroll,
+        } => {
+            *scroll = cleaning::draw_done(frame, report, *scroll);
+        }
+    }
+}
+
+fn draw_browser(frame: &mut Frame, app: &mut App) {
     let [header, list, details, keys] = Layout::vertical([
         Constraint::Length(2),
         Constraint::Min(1),
@@ -119,15 +140,30 @@ fn draw_details(frame: &mut Frame, app: &App, area: Rect) {
     let Some(row) = app.current().map(|i| &app.rows[i]) else {
         return;
     };
-    let lines = vec![
-        Line::default(),
-        Line::from(format!(" {}", row.project.root.display())).dim(),
-    ];
+    let mut lines = vec![Line::default()];
+    if let Some(usage) = row.usage.as_ref().filter(|u| u.total() > 0) {
+        let parts = [
+            ("debug", usage.debug),
+            ("release", usage.release),
+            ("incremental cache", usage.incremental),
+            ("other", usage.other),
+        ];
+        let parts: Vec<String> = parts
+            .into_iter()
+            .filter(|(_, bytes)| *bytes > 0)
+            .map(|(what, bytes)| format!("{what} {}", format::size(bytes)))
+            .collect();
+        lines.push(Line::from(format!(" {}", parts.join("  ·  "))));
+    }
+    lines.push(Line::from(format!(" {}", row.project.root.display())).dim());
     frame.render_widget(Paragraph::new(lines), area);
 }
 
 fn key_hints(app: &App) -> Line<'static> {
     let mut hints = vec![("space", "select"), ("a", "all"), ("s", "sort")];
+    if !app.chosen().is_empty() {
+        hints.push(("c", "clean"));
+    }
     if !app.scanning {
         hints.push(("r", "rescan"));
     }

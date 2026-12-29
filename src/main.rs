@@ -2,8 +2,10 @@ use ratatui::crossterm::event;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, SystemTime};
 use tidyrust::app::{Action, App};
+use tidyrust::worker::Event;
 use tidyrust::{find, format, measure, ui, worker};
 
 const HELP: &str = "\
@@ -65,9 +67,13 @@ fn usage_error(message: &str) -> ExitCode {
 fn run(root: PathBuf) -> io::Result<()> {
     let mut app = App::new(root.clone());
     let mut events = worker::scan(root.clone());
+    let mut cleaning: Option<Receiver<Event>> = None;
     ratatui::run(|terminal| {
         loop {
             while let Ok(event) = events.try_recv() {
+                app.on_event(event);
+            }
+            while let Some(Ok(event)) = cleaning.as_ref().map(Receiver::try_recv) {
                 app.on_event(event);
             }
             terminal.draw(|frame| ui::draw(frame, &mut app))?;
@@ -82,6 +88,9 @@ fn run(root: PathBuf) -> io::Result<()> {
                 Action::None => {}
                 Action::Quit => return Ok(()),
                 Action::Rescan => events = worker::scan(root.clone()),
+                Action::Clean(jobs, mode) => {
+                    cleaning = Some(worker::clean_all(jobs, mode, app.progress.clone()));
+                }
             }
         }
     })
