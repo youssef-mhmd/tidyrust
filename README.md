@@ -26,6 +26,8 @@ Or get the zip from the [latest release](https://github.com/youssef-mhmd/tidyrus
 tidyrust                   # scan the current folder
 tidyrust D:\07_Projects    # scan another one
 tidyrust --list            # plain table, for scripts
+tidyrust --update          # update to the latest release
+tidyrust --version
 ```
 
 | Key | |
@@ -53,10 +55,17 @@ tidyrust --list            # plain table, for scripts
 Files that are in use are skipped and reported. Cargo stores some files under two names (hard links),
 and both are counted, so the space you get back can be a little less than shown.
 
+## Updating
+
+`tidyrust --update` looks for a newer release on GitHub and, if there is one, runs the update command
+of whatever installed the app: Scoop, winget or Cargo. For a downloaded zip it shows the link. This is
+the only time tidyrust goes online.
+
 ## Code
 
 `find` locates projects, `measure` adds up sizes, `clean` is the only module that deletes. `app` holds
-the state and reacts to keys, `ui` draws it, and `worker` runs the slow parts on other threads.
+the state and reacts to keys, `ui` draws it, `worker` runs the slow parts on other threads,
+and `update` finds and installs new releases.
 
 ## License
 

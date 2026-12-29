@@ -38,3 +38,17 @@ fn bad_paths_and_options_explain_themselves() {
         assert!(String::from_utf8(out.stderr).unwrap().contains(bad));
     }
 }
+
+#[test]
+fn version_and_help() {
+    for flag in ["--version", "-V"] {
+        let out = run(&[flag]);
+        let expected = format!("tidyrust {}\n", env!("CARGO_PKG_VERSION"));
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), expected);
+    }
+    let help = String::from_utf8(run(&["--help"]).stdout).unwrap();
+    assert!(
+        help.contains("--update") && help.contains("--version"),
+        "{help}"
+    );
+}

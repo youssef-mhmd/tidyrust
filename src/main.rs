@@ -6,7 +6,7 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, SystemTime};
 use tidyrust::app::{Action, App};
 use tidyrust::worker::Event;
-use tidyrust::{find, format, measure, ui, worker};
+use tidyrust::{find, format, measure, ui, update, worker};
 
 const HELP: &str = "\
 Find Rust projects, see how much disk their build folders use, and clean them.
@@ -15,6 +15,7 @@ Usage: tidyrust [OPTIONS] [PATH]
 
   PATH           Folder to scan (default: the current folder)
   --list         Print a plain table instead of opening the app
+  --update       Update to the latest release
   -h, --help     Show this help
   -V, --version  Show the version";
 
@@ -31,6 +32,15 @@ fn main() -> ExitCode {
             Some("-V" | "--version") => {
                 println!("tidyrust {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
+            }
+            Some("--update") => {
+                return match update::run() {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(e) => {
+                        eprintln!("tidyrust: {e}");
+                        ExitCode::FAILURE
+                    }
+                };
             }
             Some(option) if option.starts_with('-') => {
                 return usage_error(&format!("unknown option {option}"));

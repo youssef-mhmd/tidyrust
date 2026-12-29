@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+- `tidyrust --update` updates to the latest release, using Scoop, winget or Cargo, whichever installed it.
+
 ## 0.1.0
 
 The first release.
