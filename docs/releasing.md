@@ -20,6 +20,8 @@ The [Release workflow](../.github/workflows/release.yml) then publishes the GitH
 If one of them fails, fix the cause and use *Actions → Release → Run workflow* with the same tag.
 Packages that are already up to date are left alone.
 
+The Scoop update is a commit on `main`, so run `git pull` before you carry on working.
+
 ## One-time setup
 
 **crates.io.** The first version has to be published by hand: `cargo login`, then `cargo publish`.
