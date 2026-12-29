@@ -3,7 +3,6 @@ use common::{target, write};
 use std::fs::{self, File};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tidyrust::clean::{CleanError, Mode, Report, clean};
-use tidyrust::find::is_cargo_target;
 
 fn run(target: &std::path::Path, mode: Mode) -> Result<Report, CleanError> {
     clean(target, mode, &AtomicU64::new(0))
@@ -145,6 +144,7 @@ fn read_only_files_are_removed() {
 #[test]
 fn a_file_in_use_is_reported_and_the_rest_is_removed() {
     use std::os::windows::fs::OpenOptionsExt;
+    use tidyrust::find::is_cargo_target;
     let tmp = tempfile::tempdir().unwrap();
     let t = target(&tmp.path().join("target"));
     write(t.join("debug/running.exe"), 5);
