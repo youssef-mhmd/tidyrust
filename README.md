@@ -3,9 +3,20 @@
 Cargo never cleans up after itself, so `target/` folders quietly fill the drive. tidyrust finds your
 Rust projects, shows how much space their build folders use, and cleans the ones you pick.
 
-```
-cargo install --path .
+## Install
 
+With Rust, on any system:
+
+```
+cargo install --git https://github.com/youssef-mhmd/tidyrust
+```
+
+On Windows, without building it: get the zip from the
+[latest release](https://github.com/youssef-mhmd/tidyrust/releases/latest).
+
+## Use
+
+```
 tidyrust                   # scan the current folder
 tidyrust D:\07_Projects    # scan another one
 tidyrust --list            # plain table, for scripts
@@ -40,3 +51,7 @@ and both are counted, so the space you get back can be a little less than shown.
 
 `find` locates projects, `measure` adds up sizes, `clean` is the only module that deletes. `app` holds
 the state and reacts to keys, `ui` draws it, and `worker` runs the slow parts on other threads.
+
+## License
+
+[Apache-2.0](LICENSE)

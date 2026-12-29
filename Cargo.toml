@@ -3,6 +3,12 @@ name = "tidyrust"
 version = "0.1.0"
 edition = "2024"
 description = "Find Rust projects, see how much disk their build folders use, and clean them"
+license = "Apache-2.0"
+repository = "https://github.com/youssef-mhmd/tidyrust"
+keywords = ["cargo", "clean", "target", "disk-space", "tui"]
+categories = ["command-line-utilities", "development-tools"]
+rust-version = "1.89"
+exclude = [".cargo", ".github", "bucket", "docs"]
 
 [dependencies]
 rayon = "1.12"

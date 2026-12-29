@@ -1,0 +1,43 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 tests and builds that version, and publishes a GitHub release with a
+# Windows zip. The Scoop and winget packages point at that zip.
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The tag matches the version in Cargo.toml
+        run: test "$GITHUB_REF_NAME" = "v$(cargo pkgid | sed 's/.*[#@]//')"
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - name: The exe needs no Visual C++ runtime
+        run: |
+          ./target/release/tidyrust.exe --version
+          ! grep -qi 'vcruntime140' target/release/tidyrust.exe
+      - name: Package
+        run: |
+          mkdir dist
+          cp target/release/tidyrust.exe README.md LICENSE dist/
+          cd dist
+          7z a ../tidyrust-x86_64-windows.zip .
+          cd ..
+          sha256sum tidyrust-x86_64-windows.zip > tidyrust-x86_64-windows.zip.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          --title "tidyrust $GITHUB_REF_NAME"
+          tidyrust-x86_64-windows.zip tidyrust-x86_64-windows.zip.sha256
