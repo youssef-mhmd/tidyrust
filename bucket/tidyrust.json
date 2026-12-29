@@ -1,0 +1,24 @@
+{
+    "version": "0.1.0",
+    "description": "Find Rust projects, see how much disk their build folders use, and clean them",
+    "homepage": "https://github.com/youssef-mhmd/tidyrust",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/youssef-mhmd/tidyrust/releases/download/v0.1.0/tidyrust-x86_64-windows.zip",
+            "hash": "5c8f7b5a238b4705b7194d95f67d8054073377a52c5f86c795827608393c7518"
+        }
+    },
+    "bin": "tidyrust.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/youssef-mhmd/tidyrust/releases/download/v$version/tidyrust-x86_64-windows.zip",
+                "hash": {
+                    "url": "$url.sha256"
+                }
+            }
+        }
+    }
+}

@@ -11,8 +11,14 @@ With Rust, on any system:
 cargo install --git https://github.com/youssef-mhmd/tidyrust
 ```
 
-On Windows, without building it: get the zip from the
-[latest release](https://github.com/youssef-mhmd/tidyrust/releases/latest).
+On Windows, with [Scoop](https://scoop.sh):
+
+```
+scoop bucket add tidyrust https://github.com/youssef-mhmd/tidyrust
+scoop install tidyrust/tidyrust
+```
+
+Or get the zip from the [latest release](https://github.com/youssef-mhmd/tidyrust/releases/latest).
 
 ## Use
 
