@@ -26,6 +26,18 @@ pub fn age(then: Option<SystemTime>, now: SystemTime) -> String {
     }
 }
 
+/// Shortens text to `width` characters. The end stays, as that is where paths differ.
+pub fn keep_end(text: &str, width: usize) -> String {
+    let extra = text.chars().count().saturating_sub(width);
+    if extra == 0 {
+        return text.to_string();
+    }
+    std::iter::once('…')
+        .chain(text.chars().skip(extra + 1))
+        .take(width)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,6 +54,14 @@ mod tests {
         ] {
             assert_eq!(size(bytes), text);
         }
+    }
+
+    #[test]
+    fn long_text_keeps_its_end() {
+        assert_eq!(keep_end("abc", 3), "abc");
+        assert_eq!(keep_end("abcdé", 3), "…dé");
+        assert_eq!(keep_end("abc", 1), "…");
+        assert_eq!(keep_end("abc", 0), "");
     }
 
     #[test]

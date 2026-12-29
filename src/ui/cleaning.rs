@@ -8,6 +8,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Gauge, Paragraph};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 
 /// Draws the confirmation and returns how far it is really scrolled.
@@ -51,14 +52,14 @@ pub fn draw_confirm(frame: &mut Frame, app: &App, mode: Mode, scroll: u16) -> u1
 
     let mut lines = Vec::new();
     if mode == Mode::Everything {
-        lines.extend(products_warning(app, &chosen));
+        lines.extend(products_warning(app, &chosen, body.width));
     }
     for &i in &chosen {
         let row = &app.rows[i];
         let size = format::size(row.cleanable(mode));
         lines.push(Line::from(format!(" {size:>10}  {}", row.project.name)));
         for target in &row.project.targets {
-            lines.push(Line::from(format!("             {}", target.display())).dim());
+            lines.push(path_line(13, target, app, body.width).dim());
         }
     }
     let scroll = draw_scrolled(frame, lines, body, scroll);
@@ -82,13 +83,12 @@ pub fn draw_confirm(frame: &mut Frame, app: &App, mode: Mode, scroll: u16) -> u1
 }
 
 /// Release apps and installers are easy to forget, so name every one that would go.
-fn products_warning(app: &App, chosen: &[usize]) -> Vec<Line<'static>> {
+fn products_warning(app: &App, chosen: &[usize], width: u16) -> Vec<Line<'static>> {
     let mut lines: Vec<Line> = chosen
         .iter()
         .filter_map(|&i| app.rows[i].usage.as_ref())
         .flat_map(|usage| &usage.products)
-        .map(|path| path.strip_prefix(&app.root).unwrap_or(path))
-        .map(|path| Line::from(format!("   {}", path.display())))
+        .map(|path| path_line(3, path, app, width))
         .collect();
     if !lines.is_empty() {
         let title = " These built apps and installers will be deleted too:";
@@ -122,7 +122,7 @@ pub fn draw_progress(frame: &mut Frame, app: &App, row: Option<usize>, expected:
 }
 
 /// Draws the result and returns how far it is really scrolled.
-pub fn draw_done(frame: &mut Frame, report: &Report, scroll: u16) -> u16 {
+pub fn draw_done(frame: &mut Frame, app: &App, report: &Report, scroll: u16) -> u16 {
     let [title, body, keys] = Layout::vertical([
         Constraint::Length(2),
         Constraint::Min(1),
@@ -139,7 +139,7 @@ pub fn draw_done(frame: &mut Frame, report: &Report, scroll: u16) -> u16 {
     let title = format!(" {n} could not be cleaned. If an app is running, close it first.");
     let mut lines = vec![Line::from(title).fg(Color::Yellow)];
     for (path, why) in &report.failed {
-        lines.push(Line::from(format!("   {}", path.display())));
+        lines.push(path_line(3, path, app, body.width));
         lines.push(Line::from(format!("     {why}")).dim());
     }
     draw_scrolled(frame, lines, body, scroll)
@@ -151,6 +151,21 @@ fn draw_scrolled(frame: &mut Frame, lines: Vec<Line>, area: Rect, scroll: u16) -
     let scroll = scroll.min(u16::try_from(extra).unwrap_or(u16::MAX));
     frame.render_widget(Paragraph::new(lines).scroll((scroll, 0)), area);
     scroll
+}
+
+/// An indented path, relative to the scanned folder, that keeps its end if it is too long.
+fn path_line(indent: usize, path: &Path, app: &App, width: u16) -> Line<'static> {
+    let path = path
+        .strip_prefix(&app.root)
+        .unwrap_or(path)
+        .display()
+        .to_string();
+    let room = (width as usize).saturating_sub(indent);
+    Line::from(format!(
+        "{}{}",
+        " ".repeat(indent),
+        format::keep_end(&path, room)
+    ))
 }
 
 fn count(n: usize, what: &str) -> String {

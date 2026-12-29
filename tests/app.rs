@@ -299,3 +299,36 @@ fn details_show_where_the_space_went() {
         "{text}"
     );
 }
+
+#[test]
+fn sizes_arriving_late_never_change_what_is_being_confirmed() {
+    let mut app = App::new("root".into());
+    app.on_event(Event::Found(vec![project("a", None), project("b", None)]));
+    app.on_event(Event::Measured(0, usage(1, 1)));
+    press(&mut app, "c");
+    app.on_event(Event::Measured(1, usage(50, 1)));
+    let Action::Clean(jobs, _) = press(&mut app, "y") else {
+        panic!()
+    };
+    assert_eq!(jobs, [(0, vec![PathBuf::from("a").join("target")])]);
+}
+
+#[test]
+fn long_paths_keep_their_end_and_the_total_stays_visible() {
+    let root = PathBuf::from("r".repeat(120));
+    let mut app = App::new(root.clone());
+    app.on_event(Event::Found(vec![project("a", None)]));
+    app.on_event(Event::Measured(0, usage(1, 1)));
+    app.on_event(Event::ScanDone);
+    assert!(screen(&mut app, 80, 12).contains("1.0 GB in build folders"));
+    press(&mut app, "cy");
+    let file = root.join("d".repeat(120)).join("running.exe");
+    let report = Report {
+        freed: 0,
+        failed: vec![(file, "Access is denied".into())],
+    };
+    app.on_event(Event::Cleaned(0, report, usage(1, 1)));
+    app.on_event(Event::CleanDone);
+    let text = screen(&mut app, 80, 12);
+    assert!(text.contains("running.exe"), "{text}");
+}

@@ -243,6 +243,9 @@ impl App {
         match code {
             KeyCode::Char('q') | KeyCode::Esc => return Action::Quit,
             KeyCode::Char('c') if !self.chosen().is_empty() => {
+                // Sizes may still be arriving. Pin the cursor to its project, so that
+                // re-sorting cannot change what is about to be confirmed.
+                self.moved = true;
                 self.screen = Screen::Confirm {
                     mode: Mode::Everything,
                     scroll: 0,

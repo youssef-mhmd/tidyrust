@@ -1,0 +1,42 @@
+# tidyrust
+
+Cargo never cleans up after itself, so `target/` folders quietly fill the drive. tidyrust finds your
+Rust projects, shows how much space their build folders use, and cleans the ones you pick.
+
+```
+cargo install --path .
+
+tidyrust                   # scan the current folder
+tidyrust D:\07_Projects    # scan another one
+tidyrust --list            # plain table, for scripts
+```
+
+| Key | |
+|---|---|
+| `↑` `↓` | move |
+| `space`, `a` | select one, select all |
+| `s` | sort by size, oldest build, or name |
+| `c` | clean the selection, or the highlighted project |
+| `r`, `q` | rescan, quit |
+
+## Two ways to clean
+
+- **Everything** removes the build folder. The next build starts from scratch, and release apps and
+  installers in it are gone too, so the confirmation lists them.
+- **Incremental cache only** keeps compiled dependencies. Only your own crates are rebuilt.
+
+## What it will not do
+
+- Delete anything before you press `y` on the confirmation.
+- Touch a folder unless its `CACHEDIR.TAG` says Cargo created it. A build folder without that file is
+  not listed.
+- Follow links or junctions.
+- Clean a project while Cargo is building it.
+
+Files that are in use are skipped and reported. Cargo stores some files under two names (hard links),
+and both are counted, so the space you get back can be a little less than shown.
+
+## Code
+
+`find` locates projects, `measure` adds up sizes, `clean` is the only module that deletes. `app` holds
+the state and reacts to keys, `ui` draws it, and `worker` runs the slow parts on other threads.

@@ -23,11 +23,11 @@ pub fn draw(frame: &mut Frame, app: &mut App) {
         Screen::Cleaning { row, expected, .. } => {
             cleaning::draw_progress(frame, app, row, expected);
         }
-        Screen::Done {
-            ref report,
-            ref mut scroll,
-        } => {
-            *scroll = cleaning::draw_done(frame, report, *scroll);
+        Screen::Done { ref report, scroll } => {
+            let held = cleaning::draw_done(frame, app, report, scroll);
+            if let Screen::Done { scroll, .. } = &mut app.screen {
+                *scroll = held;
+            }
         }
     }
 }
@@ -50,12 +50,15 @@ fn draw_browser(frame: &mut Frame, app: &mut App) {
 fn draw_header(frame: &mut Frame, app: &App, area: Rect) {
     let mut line = vec![
         Span::from(" tidyrust ").bold().fg(Color::Black).bg(ACCENT),
-        Span::from(format!("  {}  ", app.root.display())),
-        Span::from(format!("{} in build folders", format::size(app.total()))).bold(),
+        Span::from(format!("  {} in build folders", format::size(app.total()))).bold(),
     ];
     if app.scanning {
         line.push(Span::from("  measuring…").dim());
     }
+    let used: usize = line.iter().map(Span::width).sum();
+    let root = app.root.display().to_string();
+    let room = (area.width as usize).saturating_sub(used + 2);
+    line.push(Span::from(format!("  {}", format::keep_end(&root, room))).dim());
     frame.render_widget(Line::from(line), area);
 }
 
@@ -155,7 +158,9 @@ fn draw_details(frame: &mut Frame, app: &App, area: Rect) {
             .collect();
         lines.push(Line::from(format!(" {}", parts.join("  ·  "))));
     }
-    lines.push(Line::from(format!(" {}", row.project.root.display())).dim());
+    let root = row.project.root.display().to_string();
+    let room = (area.width as usize).saturating_sub(1);
+    lines.push(Line::from(format!(" {}", format::keep_end(&root, room))).dim());
     frame.render_widget(Paragraph::new(lines), area);
 }
 
