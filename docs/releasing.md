@@ -1,8 +1,10 @@
 # Releasing
 
 1. Raise `version` in `Cargo.toml` and run `cargo check`, which updates `Cargo.lock`.
-2. Commit, and wait for CI to pass.
-3. Tag and push:
+2. Describe the changes in `CHANGELOG.md` under a heading with the version, such as `## 0.2.0`. This
+   becomes the text of the GitHub release. Without it, the release lists the commits instead.
+3. Commit, and wait for CI to pass.
+4. Tag and push:
 
    ```
    git tag v0.2.0

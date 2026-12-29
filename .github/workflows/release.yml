@@ -34,6 +34,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # The changelog may need the commits since the last version.
       - uses: dtolnay/rust-toolchain@stable
       - name: The tag matches the version in Cargo.toml
         run: test "$TAG" = "v$(cargo pkgid | sed 's/.*[#@]//')"
@@ -54,10 +56,11 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$TAG" --verify-tag --generate-notes
-          --title "tidyrust $TAG"
-          tidyrust-x86_64-windows.zip tidyrust-x86_64-windows.zip.sha256
+        run: |
+          python scripts/release-notes.py "$TAG" > notes.md
+          gh release create "$TAG" --verify-tag --notes-file notes.md \
+            --title "tidyrust $TAG" \
+            tidyrust-x86_64-windows.zip tidyrust-x86_64-windows.zip.sha256
 
   # Every package below needs the release, but not each other: one failing does not stop the rest.
   check:
