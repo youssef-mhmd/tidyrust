@@ -1,0 +1,26 @@
+[package]
+name = "tidyrust"
+version = "0.1.0"
+edition = "2024"
+description = "Find Rust projects, see how much disk their build folders use, and clean them"
+
+[dependencies]
+rayon = "1.12"
+ratatui = "0.30"
+
+[dev-dependencies]
+tempfile = "3.27"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Practise what we preach: line numbers in backtraces, no bulky debugger data.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true
