@@ -1,8 +1,10 @@
+use ratatui::crossterm::event;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::SystemTime;
-use tidyrust::{find, format, measure};
+use std::time::{Duration, SystemTime};
+use tidyrust::app::{Action, App};
+use tidyrust::{find, format, measure, ui, worker};
 
 const HELP: &str = "\
 Find Rust projects, see how much disk their build folders use, and clean them.
@@ -45,8 +47,7 @@ fn main() -> ExitCode {
         Err(e) => return usage_error(&format!("{}: {e}", path.display())),
     };
 
-    let _ = list; // The interactive list arrives in the next step.
-    match print_table(&root) {
+    match if list { print_table(&root) } else { run(root) } {
         // `tidyrust --list | head` closes the pipe early, which is fine.
         Err(e) if e.kind() != io::ErrorKind::BrokenPipe => {
             eprintln!("tidyrust: {e}");
@@ -59,6 +60,31 @@ fn main() -> ExitCode {
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("tidyrust: {message}\nTry 'tidyrust --help'.");
     ExitCode::from(2)
+}
+
+fn run(root: PathBuf) -> io::Result<()> {
+    let mut app = App::new(root.clone());
+    let mut events = worker::scan(root.clone());
+    ratatui::run(|terminal| {
+        loop {
+            while let Ok(event) = events.try_recv() {
+                app.on_event(event);
+            }
+            terminal.draw(|frame| ui::draw(frame, &mut app))?;
+            if !event::poll(Duration::from_millis(100))? {
+                continue;
+            }
+            // Windows also reports key releases, which would count every key twice.
+            let Some(key) = event::read()?.as_key_press_event() else {
+                continue;
+            };
+            match app.on_key(key) {
+                Action::None => {}
+                Action::Quit => return Ok(()),
+                Action::Rescan => events = worker::scan(root.clone()),
+            }
+        }
+    })
 }
 
 fn print_table(root: &Path) -> io::Result<()> {
